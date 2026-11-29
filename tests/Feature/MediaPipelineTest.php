@@ -8,11 +8,13 @@ use App\Actions\Media\StoreUploadedMedia;
 use App\Enums\MediaStatus;
 use App\Jobs\ProcessMediaVariants;
 use App\Models\Media;
+use ErrorException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use Intervention\Image\Interfaces\EncoderInterface;
 use InvalidArgumentException;
 use RuntimeException;
 use Tests\TestCase;
@@ -307,6 +309,36 @@ class MediaPipelineTest extends TestCase
     // -----------------------------------------------------------------
     // 7. Never upscale
     // -----------------------------------------------------------------
+
+    public function test_a_php_build_without_avif_still_gets_webp_and_jpeg_variants(): void
+    {
+        Queue::fake();
+
+        $media = $this->store($this->upload(1200, 800));
+
+        // The same failure GD raises when it was built with AVIF switched off.
+        $job = new class($media) extends ProcessMediaVariants
+        {
+            protected function encoderFor(string $format, int $quality): EncoderInterface
+            {
+                if ($format === 'avif') {
+                    throw new ErrorException('imageavif(): AVIF image support has been disabled');
+                }
+
+                return parent::encoderFor($format, $quality);
+            }
+        };
+
+        $job->handle();
+
+        $media->refresh()->load('variants');
+
+        $this->assertSame(MediaStatus::Ready, $media->status);
+        $this->assertFalse($media->hasFormat('avif'));
+        $this->assertSame([480, 768, 1080], $media->variantsFor('webp')->pluck('width')->all());
+        $this->assertSame([1080], $media->variantsFor('jpeg')->pluck('width')->all());
+        $this->assertNotNull($media->thumbnailUrl());
+    }
 
     public function test_the_job_never_upscales_beyond_the_original_width(): void
     {
