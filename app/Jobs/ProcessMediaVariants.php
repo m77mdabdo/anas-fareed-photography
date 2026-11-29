@@ -291,7 +291,28 @@ class ProcessMediaVariants implements ShouldBeUnique, ShouldQueue
                 }
 
                 $image = $this->decode($manager, $path)->scale(width: $width);
-                $encoded = $image->encode($this->encoderFor($format, (int) $settings['quality']));
+
+                try {
+                    $encoded = $image->encode($this->encoderFor($format, (int) $settings['quality']));
+                } catch (Throwable $e) {
+                    /*
+                     * AVIF is the one optional format: some PHP builds ship GD
+                     * with AVIF switched off. Losing it must not lose the
+                     * WebP and JPEG renditions the page can still serve, so
+                     * the format is skipped and the job carries on. Every
+                     * view already falls back when a format has no variants.
+                     */
+                    if ($format !== 'avif') {
+                        throw $e;
+                    }
+
+                    Log::warning('AVIF encoding is unavailable; skipping AVIF variants.', [
+                        'media_id' => $this->media->id,
+                        'error' => $e->getMessage(),
+                    ]);
+
+                    continue 2;
+                }
 
                 $extension = $this->extensionFor($format);
                 // Relative to the media_public disk, whose root already ends
@@ -323,7 +344,7 @@ class ProcessMediaVariants implements ShouldBeUnique, ShouldQueue
         }
     }
 
-    private function encoderFor(string $format, int $quality): EncoderInterface
+    protected function encoderFor(string $format, int $quality): EncoderInterface
     {
         return match ($format) {
             'avif' => new AvifEncoder(quality: $quality),
