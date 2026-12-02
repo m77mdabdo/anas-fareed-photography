@@ -129,8 +129,13 @@ class PanelArabicRenderTest extends TestCase
          * the reorder control. Every one of them was outside this scan, on
          * the surface with the most strings in the product.
          */
+        /*
+         * Only literal attributes. A bound one (x-bind:aria-label="…" or
+         * :aria-label="…") holds a JavaScript expression, not text, and its
+         * rendered value is computed in the browser.
+         */
         preg_match_all(
-            '/\b(aria-label|title|placeholder|alt|aria-description|aria-roledescription)="([^"]*)"/i',
+            '/(?<![:\w-])(aria-label|title|placeholder|alt|aria-description|aria-roledescription)="([^"]*)"/i',
             $body,
             $attributes,
         );

@@ -197,4 +197,23 @@ return Application::configure(basePath: dirname(__DIR__))
          */
         $exceptions->dontReportWhen(fn (Throwable $e): bool => $e instanceof ComponentNotFoundException
             && $isComponentAssetRequest(request()));
-    })->create();
+    })
+    ->booted(function (Application $app): void {
+        /*
+         * KEEP THE SECURITY HEADERS OUTERMOST AFTER PACKAGES BOOT.
+         *
+         * Filament 5.12 prepends its own global middleware
+         * (PublishNotifications) while its service provider boots, which is
+         * after the closure above has run, so it would land in front of
+         * SecurityHeaders. Move SecurityHeaders back to the front once every
+         * provider has booted, so the order the test reads off the kernel is
+         * still the order every request takes.
+         */
+        $kernel = $app->make(\Illuminate\Contracts\Http\Kernel::class);
+        $stack = array_values(array_filter(
+            $kernel->getGlobalMiddleware(),
+            fn (string $class): bool => $class !== SecurityHeaders::class,
+        ));
+        $kernel->setGlobalMiddleware([SecurityHeaders::class, ...$stack]);
+    })
+    ->create();

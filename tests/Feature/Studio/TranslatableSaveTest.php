@@ -224,13 +224,35 @@ class TranslatableSaveTest extends TestCase
             'ArticleCategory' => [ManageArticleCategories::class, ArticleCategoryResource::class, ArticleCategoryResource::TRANSLATED, 'name'],
             'Client' => [ManageClients::class, ClientResource::class, ClientResource::TRANSLATED, 'name'],
             'Media' => [ListMedia::class, MediaResource::class, MediaResource::TRANSLATED, 'alt'],
-
-            // And the row action on the resources that ALSO have a page.
-            'Project row' => [ListProjects::class, ProjectResource::class, ProjectResource::TRANSLATED, 'title'],
-            'Article row' => [ListArticles::class, ArticleResource::class, ArticleResource::TRANSLATED, 'title'],
-            'Service row' => [ListServices::class, ServiceResource::class, ServiceResource::TRANSLATED, 'name'],
-            'Page row' => [ListPages::class, PageResource::class, PageResource::TRANSLATED, 'title'],
         ];
+    }
+
+    /**
+     * Resources that ALSO have an edit page: their row action is a link to
+     * that page, which the page tests above already cover. Since Filament
+     * 5.12 an action with a URL can no longer be mounted as a modal at all,
+     * so the guarantee here is that the row really does go to the page.
+     *
+     * @return array<string, array{class-string, class-string}>
+     */
+    public static function rowLinksToPage(): array
+    {
+        return [
+            'Project row' => [ListProjects::class, ProjectResource::class],
+            'Article row' => [ListArticles::class, ArticleResource::class],
+            'Service row' => [ListServices::class, ServiceResource::class],
+            'Page row' => [ListPages::class, PageResource::class],
+        ];
+    }
+
+    #[DataProvider('rowLinksToPage')]
+    public function test_the_row_edit_on_a_resource_with_a_page_opens_that_page(string $listPage, string $resource): void
+    {
+        $record = $resource::getModel()::factory()->create();
+
+        Livewire::test($listPage)
+            ->assertOk()
+            ->assertActionHasUrl(TestAction::make('edit')->table($record), $resource::getUrl('edit', ['record' => $record]));
     }
 
     /**
